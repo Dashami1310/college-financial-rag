@@ -112,6 +112,14 @@ class ApiClient {
     return _asMap(response.data);
   }
 
+  Future<Map<String, dynamic>> putMap(
+    String path, {
+    Object? data,
+  }) async {
+    final response = await _dio.put<dynamic>(path, data: data);
+    return _asMap(response.data);
+  }
+
   Future<void> delete(String path) async {
     await _dio.delete<dynamic>(path);
   }

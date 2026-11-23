@@ -86,6 +86,60 @@ export interface ForecastResponse {
   annual_trend: { financial_year: string; total_budget: number; total_expenditure: number }[]
 }
 
+export type BudgetStatus = 'Draft' | 'AI Recommended' | 'Under Review' | 'Approved'
+
+export interface AnnualBudgetSummary {
+  id: number
+  financial_year: string
+  total_budget: number | null
+  status: BudgetStatus
+  recommended_total: number
+  approved_total: number
+  remaining_budget: number | null
+  allocation_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface DepartmentAllocation {
+  id: number
+  department: string
+  previous_budget: number | null
+  historical_expenditure: number
+  historical_utilization_pct: number | null
+  unutilized_budget: number | null
+  recurring_expenses: number
+  historical_trend: string | null
+  forecasted_expenditure: number | null
+  requested_budget: number | null
+  requirement_reason: string | null
+  ai_recommended_budget: number
+  approved_budget: number | null
+  priority: number
+  actual_expenditure: number
+  budget_utilization_pct: number | null
+  allocation_reason: string | null
+  missing_information: string | null
+}
+
+export interface AnnualBudget extends AnnualBudgetSummary {
+  allocations: DepartmentAllocation[]
+  warnings: string[]
+  formula?: string
+}
+
+export interface BudgetRevision {
+  id: number
+  department: string | null
+  revision_type: string
+  previous_amount: number | null
+  revised_amount: number
+  reason: string
+  changed_by: number
+  changed_by_name: string | null
+  changed_at: string
+}
+
 export interface ChatSource {
   content: string
   metadata: Record<string, any>

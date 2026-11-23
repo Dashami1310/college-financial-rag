@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 
+import 'annual_budget_screen.dart' hide SectionCard;
 import 'api_client.dart';
 
 const _green = Color(0xFF0F766E);
@@ -292,7 +293,7 @@ class _MainShellState extends State<MainShell> {
     DashboardScreen(user: widget.user),
     const AnalyticsScreen(),
     const AnomaliesScreen(),
-    const ForecastScreen(),
+    ForecastScreen(user: widget.user),
     const ChatScreen(),
     ReportsScreen(user: widget.user),
   ];
@@ -402,6 +403,11 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _summary;
+  Map<String, dynamic>? _annualBudget;
+  List<Map<String, dynamic>> _reports = [];
+  List<Map<String, dynamic>> _annualBudgets = [];
+  int? _selectedAnnualBudgetId;
+  String? _selectedReportId;
   bool _loading = true;
   String? _error;
 
@@ -417,7 +423,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _error = null;
     });
     try {
-      _summary = await ApiClient.instance.getMap('/dashboard/summary');
+      final api = ApiClient.instance;
+      final reports = await api.getList('/reports/mine');
+      final budgets = await api.getList('/budget');
+      _reports = _maps(reports);
+      _annualBudgets = _maps(budgets);
+      final params = <String, dynamic>{
+        if (_selectedReportId != null) 'report_id': _selectedReportId,
+      };
+      _summary = await api.getMap(
+        '/dashboard/summary',
+        queryParameters: params,
+      );
+      if (_selectedAnnualBudgetId != null &&
+          _annualBudgets.any((row) => row['id'] == _selectedAnnualBudgetId)) {
+        _annualBudget = await api.getMap('/budget/$_selectedAnnualBudgetId');
+      } else {
+        _annualBudget = null;
+      }
     } catch (error) {
       _error = ApiClient.errorMessage(error);
     } finally {
@@ -433,6 +456,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     final data = _summary ?? {};
     final departments = _maps(data['department_wise_spending']);
+    final expenseHeads = _maps(data['top_expense_heads']);
+    final quarterlyTrends = _maps(data['quarterly_trends']);
     final stats = [
       ('Total budget', data['total_budget'], Icons.account_balance_outlined),
       ('Expenditure', data['total_expenditure'], Icons.payments_outlined),
@@ -461,6 +486,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const Text(
             'A current view of your uploaded financial data.',
             style: TextStyle(color: _muted),
+          ),
+          const SizedBox(height: 14),
+          SectionCard(
+            title: 'Dashboard filters',
+            child: Column(
+              children: [
+                DropdownButtonFormField<String?>(
+                  initialValue: _selectedReportId,
+                  decoration: const InputDecoration(labelText: 'Dataset'),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('All uploaded datasets'),
+                    ),
+                    ..._reports.map(
+                      (report) => DropdownMenuItem<String?>(
+                        value: '${report['id']}',
+                        child: Text(
+                          '${report['report_name'] ?? 'Untitled report'}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: _loading
+                      ? null
+                      : (value) {
+                          setState(() => _selectedReportId = value);
+                          _load();
+                        },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int?>(
+                  initialValue: _selectedAnnualBudgetId,
+                  decoration: const InputDecoration(labelText: 'Annual budget'),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('Select a financial year'),
+                    ),
+                    ..._annualBudgets.map(
+                      (budget) => DropdownMenuItem<int?>(
+                        value: budget['id'] as int,
+                        child: Text(
+                          'FY ${budget['financial_year']} · ${budget['status']}',
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: _loading
+                      ? null
+                      : (value) {
+                          setState(() => _selectedAnnualBudgetId = value);
+                          _load();
+                        },
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 18),
           if (_error != null) InlineError(message: _error!, onRetry: _load),
@@ -550,6 +633,74 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       );
                     }).toList(),
+                  ),
+          ),
+          if (_annualBudget != null) ...[
+            const SizedBox(height: 14),
+            SectionCard(
+              title:
+                  'Annual budget allocations · FY ${_annualBudget!['financial_year']}',
+              child: _maps(_annualBudget!['allocations']).isEmpty
+                  ? const EmptyView(
+                      message:
+                          'No saved department allocations for this financial year.',
+                    )
+                  : Column(
+                      children: _maps(_annualBudget!['allocations'])
+                          .map(
+                            (row) => ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text('${row['department']}'),
+                              subtitle: Text(
+                                'Actual ${_money(row['actual_expenditure'])}',
+                              ),
+                              trailing: Text(
+                                _money(
+                                  row['approved_budget'] ??
+                                      row['ai_recommended_budget'],
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SectionCard(
+            title: 'Top expense heads',
+            child: expenseHeads.isEmpty
+                ? const EmptyView(message: 'No expense head data available.')
+                : Column(
+                    children: expenseHeads
+                        .map(
+                          (row) => ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              '${row['expense_head'] ?? 'Unclassified'}',
+                            ),
+                            trailing: Text(_money(row['amount'])),
+                          ),
+                        )
+                        .toList(),
+                  ),
+          ),
+          const SizedBox(height: 14),
+          SectionCard(
+            title: 'Quarterly spending trends',
+            child: quarterlyTrends.isEmpty
+                ? const EmptyView(message: 'No quarterly trend data available.')
+                : Column(
+                    children: quarterlyTrends
+                        .map(
+                          (row) => ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('${row['period'] ?? ''}'),
+                            subtitle: Text('Budget ${_money(row['budget'])}'),
+                            trailing: Text(_money(row['expenditure'])),
+                          ),
+                        )
+                        .toList(),
                   ),
           ),
         ],
@@ -643,6 +794,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   Widget build(BuildContext context) {
     final departments = _maps(_breakdown['by_department']);
     final quarters = _maps(_breakdown['by_quarter']);
+    final expenseHeads = _maps(_breakdown['by_expense_head']);
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -736,6 +888,27 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         ),
         const SizedBox(height: 14),
         SectionCard(
+          title: 'Expense head distribution',
+          child: expenseHeads.isEmpty
+              ? const EmptyView(message: 'No expense head data available.')
+              : Column(
+                  children: expenseHeads
+                      .map(
+                        (row) => ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '${row['major_expense_head'] ?? 'Unclassified'}',
+                          ),
+                          trailing: Text(
+                            _money(row['actual_expenditure']),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+        ),
+        const SizedBox(height: 14),
+        SectionCard(
           title: 'Compare departments',
           child: Column(
             children: [
@@ -802,6 +975,9 @@ class AnomaliesScreen extends StatefulWidget {
 
 class _AnomaliesScreenState extends State<AnomaliesScreen> {
   Map<String, dynamic>? _data;
+  Map<String, dynamic> _filters = {};
+  String? _year;
+  String? _department;
   bool _loading = true;
   String? _error;
 
@@ -817,7 +993,15 @@ class _AnomaliesScreenState extends State<AnomaliesScreen> {
       _error = null;
     });
     try {
-      _data = await ApiClient.instance.getMap('/anomaly/detect');
+      final api = ApiClient.instance;
+      _filters = await api.getMap('/analytics/filters');
+      _data = await api.getMap(
+        '/anomaly/detect',
+        queryParameters: {
+          if (_year != null) 'financial_year': _year,
+          if (_department != null) 'department': _department,
+        },
+      );
     } catch (error) {
       _error = ApiClient.errorMessage(error);
     } finally {
@@ -845,6 +1029,59 @@ class _AnomaliesScreenState extends State<AnomaliesScreen> {
           style: TextStyle(color: _muted),
         ),
         const SizedBox(height: 16),
+        SectionCard(
+          title: 'Filters',
+          child: Column(
+            children: [
+              DropdownButtonFormField<String?>(
+                initialValue: _year,
+                decoration: const InputDecoration(labelText: 'Financial year'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('All years'),
+                  ),
+                  ...(_filters['financial_years'] as List? ?? []).map(
+                    (value) => DropdownMenuItem<String?>(
+                      value: '$value',
+                      child: Text('$value'),
+                    ),
+                  ),
+                ],
+                onChanged: _loading
+                    ? null
+                    : (value) {
+                        setState(() => _year = value);
+                        _load();
+                      },
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String?>(
+                initialValue: _department,
+                decoration: const InputDecoration(labelText: 'Department'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('All departments'),
+                  ),
+                  ...(_filters['departments'] as List? ?? []).map(
+                    (value) => DropdownMenuItem<String?>(
+                      value: '$value',
+                      child: Text('$value'),
+                    ),
+                  ),
+                ],
+                onChanged: _loading
+                    ? null
+                    : (value) {
+                        setState(() => _department = value);
+                        _load();
+                      },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         if (_error != null) InlineError(message: _error!, onRetry: _load),
         if (_loading) const LinearProgressIndicator(),
         if (_data != null) ...[
@@ -929,13 +1166,17 @@ class _AnomaliesScreenState extends State<AnomaliesScreen> {
 }
 
 class ForecastScreen extends StatefulWidget {
-  const ForecastScreen({super.key});
+  const ForecastScreen({required this.user, super.key});
+  final Map<String, dynamic> user;
+
   @override
   State<ForecastScreen> createState() => _ForecastScreenState();
 }
 
 class _ForecastScreenState extends State<ForecastScreen> {
   Map<String, dynamic>? _data;
+  List<dynamic> _departments = [];
+  String? _department;
   bool _loading = true;
   String? _error;
 
@@ -951,7 +1192,15 @@ class _ForecastScreenState extends State<ForecastScreen> {
       _error = null;
     });
     try {
-      _data = await ApiClient.instance.getMap('/forecast');
+      final api = ApiClient.instance;
+      final filters = await api.getMap('/analytics/filters');
+      _departments = filters['departments'] as List? ?? [];
+      _data = await api.getMap(
+        '/forecast',
+        queryParameters: {
+          if (_department != null) 'department': _department,
+        },
+      );
     } catch (error) {
       _error = ApiClient.errorMessage(error);
     } finally {
@@ -979,6 +1228,32 @@ class _ForecastScreenState extends State<ForecastScreen> {
           style: TextStyle(color: _muted),
         ),
         const SizedBox(height: 16),
+        SectionCard(
+          title: 'Forecast filters',
+          child: DropdownButtonFormField<String?>(
+            initialValue: _department,
+            decoration: const InputDecoration(labelText: 'Department'),
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('All departments'),
+              ),
+              ..._departments.map(
+                (value) => DropdownMenuItem<String?>(
+                  value: '$value',
+                  child: Text('$value'),
+                ),
+              ),
+            ],
+            onChanged: _loading
+                ? null
+                : (value) {
+                    setState(() => _department = value);
+                    _load();
+                  },
+          ),
+        ),
+        const SizedBox(height: 12),
         if (_error != null) InlineError(message: _error!, onRetry: _load),
         if (_loading) const LinearProgressIndicator(),
         SectionCard(
@@ -1025,6 +1300,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
                       .toList(),
                 ),
         ),
+        AnnualBudgetScreen(user: widget.user),
       ],
     );
   }
@@ -1103,6 +1379,8 @@ class _ChatScreenState extends State<ChatScreen> {
     const suggestions = [
       'Which department overspent in Q2?',
       'Compare spending by department',
+      'Show highest expenditure department.',
+      'Which quarter had maximum spending?',
       'Summarize the financial report',
     ];
     return Column(
@@ -1153,6 +1431,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     }
                     final message = _messages[index];
                     final user = message['role'] == 'user';
+                    final sources = _maps(message['sources']);
                     return Align(
                       alignment:
                           user ? Alignment.centerRight : Alignment.centerLeft,
@@ -1176,6 +1455,28 @@ class _ChatScreenState extends State<ChatScreen> {
                                   'Extractive answer from uploaded data.',
                                   style: TextStyle(color: _muted, fontSize: 11),
                                 ),
+                              ),
+                            if (!user && sources.isNotEmpty)
+                              ExpansionTile(
+                                tilePadding: EdgeInsets.zero,
+                                title: Text(
+                                  'View ${sources.length} retrieved source${sources.length == 1 ? '' : 's'}',
+                                  style: const TextStyle(
+                                    color: _green,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                children: sources
+                                    .map(
+                                      (source) => ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(
+                                          '${source['content'] ?? ''}',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
                               ),
                           ],
                         ),
@@ -1225,9 +1526,15 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   List<Map<String, dynamic>> _reports = [];
+  Map<String, dynamic> _filters = {};
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  String _reportType = 'summary';
+  String _exportFormat = 'pdf';
+  String? _financialYear;
+  String? _quarter;
+  String? _department;
 
   bool get _canUpload =>
       widget.user['role'] == 'admin' || widget.user['role'] == 'accounts_staff';
@@ -1245,6 +1552,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
     try {
       _reports = _maps(await ApiClient.instance.getList('/reports/mine'));
+      _filters = await ApiClient.instance.getMap('/analytics/filters');
     } catch (error) {
       _error = ApiClient.errorMessage(error);
     } finally {
@@ -1332,17 +1640,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
     await _load();
   }
 
-  Future<void> _generateReport(String format) async {
+  Future<void> _generateReport() async {
     setState(() => _busy = true);
     try {
       final bytes = await ApiClient.instance.generateReport(
-        reportType: 'summary',
-        format: format,
+        reportType: _reportType,
+        format: _exportFormat,
+        financialYear: _financialYear,
+        quarter: _reportType == 'quarterly' ? _quarter : null,
+        department: _reportType == 'department' ? _department : null,
       );
       await FileSaver.instance.saveFile(
-        name: 'college_financial_summary',
+        name: 'college_financial_${_reportType}_report',
         bytes: bytes,
-        ext: format == 'excel' ? 'xlsx' : 'pdf',
+        ext: _exportFormat == 'excel' ? 'xlsx' : 'pdf',
       );
       if (!mounted) return;
       if (mounted) _message(context, 'Report generated and saved.');
@@ -1396,19 +1707,107 @@ class _ReportsScreenState extends State<ReportsScreen> {
         if (_busy) const LinearProgressIndicator(),
         const SizedBox(height: 12),
         SectionCard(
-          title: 'Generate summary',
-          child: Wrap(
-            spacing: 10,
+          title: 'Generate financial report',
+          child: Column(
             children: [
-              FilledButton.tonalIcon(
-                onPressed: _busy ? null : () => _generateReport('pdf'),
-                icon: const Icon(Icons.picture_as_pdf),
-                label: const Text('PDF'),
+              DropdownButtonFormField<String>(
+                initialValue: _reportType,
+                decoration: const InputDecoration(labelText: 'Report type'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'summary',
+                    child: Text('Financial summary'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'quarterly',
+                    child: Text('Quarterly report'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'department',
+                    child: Text('Department report'),
+                  ),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          setState(() => _reportType = value);
+                        }
+                      },
               ),
-              FilledButton.tonalIcon(
-                onPressed: _busy ? null : () => _generateReport('excel'),
-                icon: const Icon(Icons.table_chart_outlined),
-                label: const Text('Excel'),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String?>(
+                initialValue: _financialYear,
+                decoration: const InputDecoration(labelText: 'Financial year'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('All years'),
+                  ),
+                  ...(_filters['financial_years'] as List? ?? []).map(
+                    (value) => DropdownMenuItem<String?>(
+                      value: '$value',
+                      child: Text('$value'),
+                    ),
+                  ),
+                ],
+                onChanged: (value) => setState(() => _financialYear = value),
+              ),
+              if (_reportType == 'quarterly') ...[
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: _quarter,
+                  decoration: const InputDecoration(labelText: 'Quarter'),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('All quarters'),
+                    ),
+                    ...(_filters['quarters'] as List? ?? []).map(
+                      (value) => DropdownMenuItem<String?>(
+                        value: '$value',
+                        child: Text('$value'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => _quarter = value),
+                ),
+              ],
+              if (_reportType == 'department') ...[
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: _department,
+                  decoration: const InputDecoration(labelText: 'Department'),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('All departments'),
+                    ),
+                    ...(_filters['departments'] as List? ?? []).map(
+                      (value) => DropdownMenuItem<String?>(
+                        value: '$value',
+                        child: Text('$value'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => _department = value),
+                ),
+              ],
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'pdf', label: Text('PDF')),
+                  ButtonSegment(value: 'excel', label: Text('Excel')),
+                ],
+                selected: {_exportFormat},
+                onSelectionChanged: (selection) =>
+                    setState(() => _exportFormat = selection.first),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: _busy ? null : _generateReport,
+                icon: const Icon(Icons.download_outlined),
+                label: Text('Download ${_exportFormat.toUpperCase()}'),
               ),
             ],
           ),

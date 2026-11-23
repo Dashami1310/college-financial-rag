@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 from typing import List, Dict, Optional, Any
 
@@ -288,12 +289,17 @@ def _generate_with_gemini(question: str, context: str, sql_figures: str = "None 
     return response.content if hasattr(response, "content") else str(response)
 
 
-def _generate_fallback(question: str, context_docs: List, sql_figures: str = "") -> str:
+def _generate_fallback(
+    question: str,
+    context_docs: List,
+    sql_figures: str = "",
+    budget_context: str = "",
+) -> str:
     """
     Concise extractive fallback for deployments without a Gemini API key.
     """
     has_figures = bool(sql_figures and sql_figures != "None computed for this question.")
-    has_context = bool(context_docs)
+    has_context = bool(context_docs or budget_context)
 
     if not has_figures and not has_context:
         return (
@@ -311,14 +317,214 @@ def _generate_fallback(question: str, context_docs: List, sql_figures: str = "")
         parts.append(sql_figures)
     if has_context:
         excerpts = "\n".join(f"- {doc.page_content}" for doc in context_docs[:3])
-        parts.append(f"Relevant uploaded-report excerpts:\n{excerpts}")
+        if excerpts:
+            parts.append(f"Relevant uploaded-report excerpts:\n{excerpts}")
+        if budget_context:
+            parts.append(f"Persisted annual budget records:\n{budget_context}")
     parts.append(
         "This is an extractive response. Configure GOOGLE_API_KEY for AI-generated explanations."
     )
     return "\n\n".join(parts)
 
 
-def answer_question(question: str, user_id: int, transactions_df: Optional[pd.DataFrame] = None) -> Dict:
+def _format_budget_money(value) -> str:
+    return f"₹{Decimal(str(value or 0)):,.2f}"
+
+
+def answer_budget_question(question: str, budgets: List[Dict]) -> Optional[str]:
+    """Answer budget facts from persisted records; never delegate arithmetic to the LLM."""
+    if re.search(r"\bunderutili[sz](?:ed|ation)\b", question, re.IGNORECASE):
+        utilization_by_department: Dict[str, List[tuple]] = {}
+        for budget in budgets:
+            if budget.get("status") != "Approved":
+                continue
+            for allocation in budget.get("allocations", []):
+                amount = Decimal(str(allocation.get("approved_budget") or 0))
+                if amount <= 0:
+                    continue
+                actual = Decimal(str(allocation.get("actual_expenditure") or 0))
+                utilization_by_department.setdefault(allocation["department"], []).append(
+                    (budget["financial_year"], actual / amount * Decimal("100"))
+                )
+        consistently_underutilized = {
+            department: years
+            for department, years in utilization_by_department.items()
+            if len(years) >= 2 and all(rate < Decimal("100") for _, rate in years)
+        }
+        if consistently_underutilized:
+            details = []
+            for department, years in sorted(consistently_underutilized.items()):
+                rate_summary = ", ".join(
+                    f"{year}: {rate.quantize(Decimal('0.01'))}%"
+                    for year, rate in sorted(years)
+                )
+                details.append(f"{department} ({rate_summary})")
+            return "Consistently underutilized departments (at least two approved financial years below 100%): " + "; ".join(details)
+        return (
+            "The saved budgets do not show a department under 100% utilization in at least two "
+            "approved financial years. More approved annual budgets and actual expenditure records "
+            "are needed to establish a consistent pattern."
+        )
+
+    if not budgets or not re.search(
+        r"\b(budget|allocat(?:ion|ed)|unallocated|reserve|utili[sz]ation)\b",
+        question,
+        re.IGNORECASE,
+    ):
+        return None
+
+    year_match = re.search(r"\b(20\d{2}-20\d{2})\b", question)
+    ordered = sorted(budgets, key=lambda row: row["financial_year"], reverse=True)
+    selected = next(
+        (row for row in ordered if year_match and row["financial_year"] == year_match.group(1)),
+        ordered[0],
+    )
+    allocations = selected.get("allocations", [])
+    for allocation in allocations:
+        allocation["effective_amount"] = (
+            allocation.get("approved_budget")
+            if allocation.get("approved_budget") is not None
+            else allocation.get("ai_recommended_budget", 0)
+        )
+    year = selected["financial_year"]
+    status_text = selected["status"]
+    question_lower = question.casefold()
+    dept = next(
+        (
+            row for row in sorted(allocations, key=lambda item: len(item["department"]), reverse=True)
+            if re.search(rf"(?<!\w){re.escape(row['department'])}(?!\w)", question, re.IGNORECASE)
+        ),
+        None,
+    )
+
+    if selected["total_budget"] is None and dept is None and re.search(
+        r"\b(highest|most|top|largest|compare|comparison|last year|previous year)\b",
+        question_lower,
+    ):
+        return "Your role can view your department's allocation, but not institution-wide rankings or comparisons."
+
+    if re.search(r"\b(remain\w*|unallocated|reserve)\b", question_lower):
+        if selected["total_budget"] is None:
+            return "Your role can view your department's allocation, but not the institution-wide unallocated reserve."
+        total = Decimal(str(selected["total_budget"]))
+        assigned = sum(
+            (Decimal(str(row["effective_amount"] or 0)) for row in allocations),
+            Decimal("0"),
+        )
+        return (
+            f"For FY {year}, the institutional budget is {_format_budget_money(total)}. "
+            f"The current departmental allocations total {_format_budget_money(assigned)}, "
+            f"leaving {_format_budget_money(total - assigned)} unallocated. "
+            f"Budget status: {status_text}."
+        )
+
+    if dept and re.search(r"\b(utili[sz]ation|utili[sz]ed|spent|expenditure)\b", question_lower):
+        allocated = Decimal(str(dept["effective_amount"] or 0))
+        actual = Decimal(str(dept.get("actual_expenditure") or 0))
+        rate = (actual / allocated * Decimal("100")) if allocated > 0 else None
+        if rate is None:
+            return f"No current allocation is available to calculate {dept['department']}'s budget utilization for FY {year}."
+        return (
+            f"For FY {year}, {dept['department']} spent {_format_budget_money(actual)} "
+            f"against a current allocation of {_format_budget_money(allocated)} "
+            f"({rate.quantize(Decimal('0.01'))}% utilization)."
+        )
+
+    if dept and re.search(r"\bwhy\b|\bexplain\b|\brecommend", question_lower):
+        reason = dept.get("allocation_reason") or dept.get("missing_information") or (
+            "No allocation explanation is recorded."
+        )
+        details = [
+            f"FY {year} {dept['department']} current allocation: "
+            f"{_format_budget_money(dept['effective_amount'])} ({status_text}).",
+            reason,
+        ]
+        if dept.get("historical_expenditure") is not None:
+            details.append(
+                f"Historical expenditure: {_format_budget_money(dept['historical_expenditure'])}."
+            )
+        if dept.get("forecasted_expenditure") is not None:
+            details.append(
+                f"Forecasted expenditure: {_format_budget_money(dept['forecasted_expenditure'])}."
+            )
+        if dept.get("historical_utilization_pct") is not None:
+            details.append(
+                f"Previous utilisation: {dept['historical_utilization_pct']}%."
+            )
+        if dept.get("requirement_reason"):
+            details.append(f"Submitted requirement: {dept['requirement_reason']}")
+        if dept.get("manual_revision_reason"):
+            details.append(f"Administrator's allocation change reason: {dept['manual_revision_reason']}")
+        return " ".join(details)
+
+    if dept is None and re.search(r"\btotal\b", question_lower):
+        if re.search(r"\brecommend", question_lower):
+            total_recommended = sum(
+                (Decimal(str(row.get("ai_recommended_budget") or 0)) for row in allocations),
+                Decimal("0"),
+            )
+            return f"Total AI-recommended allocation for FY {year}: {_format_budget_money(total_recommended)}."
+        if re.search(r"\bapproved\b", question_lower):
+            total_approved = sum(
+                (Decimal(str(row.get("approved_budget") or 0)) for row in allocations),
+                Decimal("0"),
+            )
+            return f"Total current approved allocation for FY {year}: {_format_budget_money(total_approved)}."
+        if re.search(r"\bbudget\b", question_lower):
+            if selected["total_budget"] is None:
+                return "Your role can view your department's allocation, but not the institution-wide annual budget."
+            return (
+                f"The total institutional budget for FY {year} is "
+                f"{_format_budget_money(selected['total_budget'])} ({status_text})."
+            )
+
+    if re.search(r"\b(highest|most|top|largest)\b", question_lower) and allocations:
+        highest = max(allocations, key=lambda row: Decimal(str(row["effective_amount"] or 0)))
+        return (
+            f"For FY {year}, {highest['department']} has the highest current allocation "
+            f"at {_format_budget_money(highest['effective_amount'])}. "
+            f"Budget status: {status_text}."
+        )
+
+    if dept:
+        return (
+            f"For FY {year}, {dept['department']} has a current allocation of "
+            f"{_format_budget_money(dept['effective_amount'])}; its AI recommendation was "
+            f"{_format_budget_money(dept.get('ai_recommended_budget', 0))}. "
+            f"Budget status: {status_text}."
+        )
+
+    if re.search(r"\b(compare|comparison|last year|previous year)\b", question_lower):
+        earlier = [
+            row for row in ordered
+            if row["financial_year"] != year
+            and row["financial_year"] < year
+        ]
+        if earlier:
+            previous = earlier[0]
+            old_values = {row["department"]: row for row in previous.get("allocations", [])}
+            new_values = {row["department"]: row for row in allocations}
+            departments = sorted(set(old_values) | set(new_values))
+            changes = []
+            for name in departments:
+                old = old_values.get(name, {}).get("approved_budget") or 0
+                new = new_values.get(name, {}).get("effective_amount")
+                if new is None:
+                    new = new_values.get(name, {}).get("approved_budget") or 0
+                delta = Decimal(str(new)) - Decimal(str(old))
+                changes.append(f"{name}: {_format_budget_money(old)} → {_format_budget_money(new)} "
+                               f"({delta:+,.2f})")
+            return f"Budget allocation comparison, FY {previous['financial_year']} to FY {year}: " + "; ".join(changes)
+
+    return None
+
+
+def answer_question(
+    question: str,
+    user_id: int,
+    transactions_df: Optional[pd.DataFrame] = None,
+    budget_context: Optional[List[Dict]] = None,
+) -> Dict:
     """
     Phase 3 SQL + RAG hybrid entry point.
 
@@ -344,6 +550,32 @@ def answer_question(question: str, user_id: int, transactions_df: Optional[pd.Da
             "question": question,
             "query_type": query_type,
             "generation_mode": "out_of_scope",
+        }
+
+    budget_context = budget_context or []
+    budget_answer = answer_budget_question(question, budget_context)
+    if budget_answer:
+        sources = [
+            {
+                "content": (
+                    f"Persisted annual budget for FY {budget['financial_year']}: "
+                    f"status {budget['status']}, total "
+                    f"{_format_budget_money(budget['total_budget']) if budget['total_budget'] is not None else 'not visible to this role'}."
+                ),
+                "metadata": {
+                    "type": "annual_budget",
+                    "financial_year": budget["financial_year"],
+                    "budget_id": budget["id"],
+                },
+            }
+            for budget in budget_context
+        ]
+        return {
+            "answer": budget_answer,
+            "sources": sources,
+            "question": question,
+            "query_type": "sql",
+            "generation_mode": "calculated",
         }
 
     has_transactions = transactions_df is not None and not transactions_df.empty
@@ -383,6 +615,22 @@ def answer_question(question: str, user_id: int, transactions_df: Optional[pd.Da
 
     context_docs = retrieve_context(question, user_id=user_id, k=10)
     context_text = "\n".join(d.page_content for d in context_docs) or "No matching audit report or transaction context retrieved."
+    budget_text = "\n".join(
+        f"FY {budget['financial_year']} ({budget['status']}), total "
+        f"{_format_budget_money(budget['total_budget']) if budget['total_budget'] is not None else 'not visible to this role'}; allocations: "
+        + "; ".join(
+            f"{row['department']} current={_format_budget_money(row.get('approved_budget') if row.get('approved_budget') is not None else row.get('ai_recommended_budget'))}, "
+            f"AI recommendation={_format_budget_money(row.get('ai_recommended_budget'))}, "
+            f"history={_format_budget_money(row.get('historical_expenditure'))}, "
+            f"forecast={_format_budget_money(row.get('forecasted_expenditure'))}; "
+            f"reason={row.get('allocation_reason') or row.get('missing_information') or 'not recorded'}; "
+            f"admin change reason={row.get('manual_revision_reason') or 'none'}"
+            for row in budget.get("allocations", [])
+        )
+        for budget in budget_context
+    )
+    if budget_text:
+        context_text = f"{context_text}\n\nPersisted annual budget records:\n{budget_text}"
 
     generation_mode = "extractive"
     if settings.GOOGLE_API_KEY:
@@ -391,13 +639,23 @@ def answer_question(question: str, user_id: int, transactions_df: Optional[pd.Da
             generation_mode = "gemini"
         except Exception as e:  # pragma: no cover - network/key issues
             print(f"[WARN] Gemini generation failed; using retrieved context: {e}")
-            answer = _generate_fallback(question, context_docs, sql_narrative)
+            answer = _generate_fallback(question, context_docs, sql_narrative, budget_text)
     else:
-        answer = _generate_fallback(question, context_docs, sql_narrative)
+        answer = _generate_fallback(question, context_docs, sql_narrative, budget_text)
 
     sources = [
         {"content": d.page_content, "metadata": d.metadata} for d in context_docs
     ]
+    sources.extend(
+        {
+            "content": budget_text,
+            "metadata": {
+                "type": "annual_budget",
+                "financial_years": [row["financial_year"] for row in budget_context],
+            },
+        }
+        for _ in [None] if budget_text
+    )
     return {
         "answer": answer,
         "sources": sources,

@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react'
 import AppLayout from '../components/AppLayout'
 import { SectionHeader, Loading, formatINR } from '../components/UI'
 import { FilterSelect, DataTable } from '../components/DataTable'
-import { ForecastChart, TrendLineChart } from '../components/Charts'
+import { ForecastChart } from '../components/Charts'
 import { forecastApi, analyticsApi } from '../api/endpoints'
+import BudgetManagement from '../components/BudgetManagement'
 import type { ForecastResponse } from '../types'
 
 export default function ForecastPage() {
@@ -39,18 +40,6 @@ export default function ForecastPage() {
         <Loading label="Running forecast models…" />
       ) : !data ? null : (
         <>
-          <div className="panel mb-4">
-            <div className="panel-header">
-              <h3 className="font-display text-sm font-semibold text-parchment">Annual Financial Trend</h3>
-            </div>
-            <div className="p-4">
-              <TrendLineChart
-                data={data.annual_trend.map((t) => ({ period: t.financial_year, expenditure: t.total_expenditure, budget: t.total_budget }))}
-                xKey="period"
-              />
-            </div>
-          </div>
-
           {dept && data.forecast.length > 0 ? (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <div className="panel lg:col-span-2">
@@ -104,6 +93,8 @@ export default function ForecastPage() {
           )}
         </>
       )}
+
+      <BudgetManagement departments={departments} />
     </AppLayout>
   )
 }

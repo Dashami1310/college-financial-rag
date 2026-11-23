@@ -43,7 +43,99 @@ def chat(
         else None
     )
 
-    result = answer_question(payload.question, user_id=current_user.id, transactions_df=txn_df)
+    budget_rows = (
+        db.query(models.AnnualBudget)
+        .order_by(models.AnnualBudget.financial_year.desc())
+        .all()
+    )
+    budget_transactions = records_to_dataframe(db)
+    budget_context = []
+    for budget in budget_rows:
+        allocations = list(budget.allocations)
+        if current_user.role.value == models.UserRole.HOD.value:
+            if not current_user.department:
+                allocations = []
+            else:
+                allocations = [
+                    row for row in allocations
+                    if row.department.casefold() == current_user.department.casefold()
+                ]
+        if current_user.role.value == models.UserRole.HOD.value and not allocations:
+            continue
+
+        actuals = {}
+        if budget_transactions is not None and not budget_transactions.empty:
+            current_year = budget_transactions[
+                budget_transactions["financial_year"].astype(str) == budget.financial_year
+            ]
+            actuals = {
+                str(department): float(amount)
+                for department, amount in current_year.groupby("department")[
+                    "actual_expenditure"
+                ].sum().items()
+            }
+        if current_user.role.value == models.UserRole.HOD.value:
+            actuals = {
+                department: amount for department, amount in actuals.items()
+                if department.casefold() == (current_user.department or "").casefold()
+            }
+        allocation_context = []
+        for allocation in allocations:
+            latest_manual_revision = next(
+                (
+                    revision for revision in sorted(
+                        allocation.revisions,
+                        key=lambda item: item.changed_at,
+                        reverse=True,
+                    )
+                    if revision.revision_type == "allocation"
+                ),
+                None,
+            )
+            allocation_context.append({
+                "department": allocation.department,
+                "previous_budget": float(allocation.previous_budget) if allocation.previous_budget is not None else None,
+                "historical_expenditure": float(allocation.historical_expenditure or 0),
+                "historical_utilization_pct": (
+                    float(allocation.historical_utilization_pct)
+                    if allocation.historical_utilization_pct is not None else None
+                ),
+                "forecasted_expenditure": (
+                    float(allocation.forecasted_expenditure)
+                    if allocation.forecasted_expenditure is not None else None
+                ),
+                "requested_budget": (
+                    float(allocation.requested_budget) if allocation.requested_budget is not None else None
+                ),
+                "requirement_reason": allocation.requirement_reason,
+                "ai_recommended_budget": float(allocation.ai_recommended_budget or 0),
+                "approved_budget": (
+                    float(allocation.approved_budget) if allocation.approved_budget is not None else None
+                ),
+                "actual_expenditure": actuals.get(allocation.department, 0.0),
+                "allocation_reason": allocation.allocation_reason,
+                "manual_revision_reason": (
+                    latest_manual_revision.reason if latest_manual_revision else None
+                ),
+                "missing_information": allocation.missing_information,
+            })
+        budget_context.append({
+            "id": budget.id,
+            "financial_year": budget.financial_year,
+            "total_budget": (
+                None if current_user.role.value == models.UserRole.HOD.value
+                else float(budget.total_budget)
+            ),
+            "status": budget.status,
+            "allocations": allocation_context,
+        })
+
+    result = answer_question(
+        payload.question,
+        user_id=current_user.id,
+        transactions_df=txn_df,
+        budget_context=budget_context,
+    )
 
     db.add(models.ChatHistory(
         user_email=current_user.email,

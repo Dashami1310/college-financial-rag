@@ -1,6 +1,8 @@
+import re
 from datetime import datetime
+from decimal import Decimal
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, ConfigDict, Field
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator
 
 
 # ---------------- Auth ----------------
@@ -179,3 +181,133 @@ class DatasetResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# ---------------- Annual budget management ----------------
+class AnnualBudgetCreate(BaseModel):
+    financial_year: str = Field(..., min_length=9, max_length=9)
+    total_budget: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+
+    @field_validator("financial_year")
+    @classmethod
+    def validate_financial_year(cls, value: str) -> str:
+        if not re.fullmatch(r"(20\d{2})-(20\d{2})", value):
+            raise ValueError("Financial year must use the format YYYY-YYYY.")
+        start, end = (int(part) for part in value.split("-"))
+        if end != start + 1:
+            raise ValueError("The financial year must cover two consecutive years.")
+        return value
+
+
+class AnnualBudgetUpdate(BaseModel):
+    total_budget: Decimal = Field(..., gt=0, max_digits=16, decimal_places=2)
+    reason: Optional[str] = Field(None, min_length=3, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_optional_reason(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Reason must contain at least three non-space characters.")
+        return cleaned
+
+
+class AllocationUpdate(BaseModel):
+    approved_budget: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+    reason: str = Field(..., min_length=3, max_length=1000)
+    priority: Optional[Decimal] = Field(None, gt=0, max_digits=8, decimal_places=4)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Reason must contain at least three non-space characters.")
+        return cleaned
+
+
+class AllocationCreate(BaseModel):
+    department: str = Field(..., min_length=1, max_length=80)
+    approved_budget: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+    reason: str = Field(..., min_length=3, max_length=1000)
+    priority: Decimal = Field(1, gt=0, max_digits=8, decimal_places=4)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Reason must contain at least three non-space characters.")
+        return cleaned
+
+
+class BudgetPriorityUpdate(BaseModel):
+    department: str = Field(..., min_length=1, max_length=80)
+    priority: Decimal = Field(..., gt=0, max_digits=8, decimal_places=4)
+
+
+class BudgetRequirementCreate(BaseModel):
+    department: Optional[str] = Field(None, min_length=1, max_length=80)
+    requested_budget: Decimal = Field(..., ge=0, max_digits=16, decimal_places=2)
+    reason: str = Field(..., min_length=3, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Reason must contain at least three non-space characters.")
+        return cleaned
+
+
+class DepartmentAllocationOut(BaseModel):
+    id: int
+    department: str
+    previous_budget: Optional[float] = None
+    historical_expenditure: float
+    historical_utilization_pct: Optional[float] = None
+    unutilized_budget: Optional[float] = None
+    recurring_expenses: float
+    historical_trend: Optional[str] = None
+    forecasted_expenditure: Optional[float] = None
+    requested_budget: Optional[float] = None
+    requirement_reason: Optional[str] = None
+    ai_recommended_budget: float
+    approved_budget: Optional[float] = None
+    priority: float
+    actual_expenditure: float
+    budget_utilization_pct: Optional[float] = None
+    allocation_reason: Optional[str] = None
+    missing_information: Optional[str] = None
+
+
+class BudgetRevisionOut(BaseModel):
+    id: int
+    department: Optional[str] = None
+    revision_type: str
+    previous_amount: Optional[float] = None
+    revised_amount: float
+    reason: str
+    changed_by: int
+    changed_by_name: Optional[str] = None
+    changed_at: datetime
+
+
+class AnnualBudgetSummaryOut(BaseModel):
+    id: int
+    financial_year: str
+    total_budget: Optional[float] = None
+    status: str
+    recommended_total: float
+    approved_total: float
+    remaining_budget: Optional[float] = None
+    allocation_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class AnnualBudgetDetailOut(AnnualBudgetSummaryOut):
+    allocations: List[DepartmentAllocationOut]
+    warnings: List[str] = []

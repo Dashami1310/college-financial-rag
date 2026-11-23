@@ -6,6 +6,7 @@ _FINANCIAL_DOMAIN_PATTERN = re.compile(
     r"\b(financ(?:e|ial)|budget|expenditure|expense|spend(?:ing)?|income|revenue|"
     r"surplus|deficit|allocation|allocated|remaining|utili[sz]ation|department|"
     r"institution|audit(?:or)?|anomal(?:y|ies)|forecast|transaction|grant|fund|"
+    r"underutili[sz](?:ed|ation)|"
     r"ledger|quarter|fiscal|report|overspent|overspend|risk|variance)\b",
     re.IGNORECASE,
 )

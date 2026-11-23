@@ -1,7 +1,8 @@
 import { api } from './client'
 import type {
   User, DashboardSummary, Report, UploadResponse,
-  AnomalyDetectionResponse, ForecastResponse,
+  AnomalyDetectionResponse, ForecastResponse, AnnualBudget, AnnualBudgetSummary,
+  BudgetRevision,
 } from '../types'
 
 // ---------------- Auth ----------------
@@ -52,6 +53,34 @@ export const anomalyApi = {
 export const forecastApi = {
   get: (department?: string) =>
     api.get<ForecastResponse>('/forecast', { params: department ? { department } : {} }),
+}
+
+// ---------------- Annual Budgets ----------------
+export const ANNUAL_BUDGET_UPDATED_EVENT = 'annual-budget-updated'
+
+export const budgetApi = {
+  list: () => api.get<AnnualBudgetSummary[]>('/budget'),
+  get: (budgetId: number) => api.get<AnnualBudget>(`/budget/${budgetId}`),
+  create: (payload: { financial_year: string; total_budget: number }) =>
+    api.post<AnnualBudgetSummary>('/budget', payload),
+  update: (budgetId: number, payload: { total_budget: number; reason?: string }) =>
+    api.put<AnnualBudgetSummary>(`/budget/${budgetId}`, payload),
+  generate: (budgetId: number) =>
+    api.post<AnnualBudget>(`/budget/${budgetId}/generate-allocation`),
+  addAllocation: (budgetId: number, payload: {
+    department: string; approved_budget: number; reason: string; priority: number
+  }) => api.post(`/budget/${budgetId}/allocations`, payload),
+  setPriority: (budgetId: number, payload: { department: string; priority: number }) =>
+    api.post(`/budget/${budgetId}/priorities`, payload),
+  updateAllocation: (budgetId: number, allocationId: number, payload: {
+    approved_budget: number; reason: string; priority?: number
+  }) => api.put(`/budget/${budgetId}/allocations/${allocationId}`, payload),
+  approve: (budgetId: number) => api.post<AnnualBudget>(`/budget/${budgetId}/approve`),
+  history: (budgetId: number) =>
+    api.get<BudgetRevision[]>(`/budget/${budgetId}/history`),
+  submitRequirement: (budgetId: number, payload: {
+    requested_budget: number; reason: string
+  }) => api.post(`/budget/${budgetId}/requirements`, payload),
 }
 
 // ---------------- RAG ----------------

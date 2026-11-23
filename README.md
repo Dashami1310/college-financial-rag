@@ -1,332 +1,395 @@
-# BIET FinAssist — RAG-Based College Financial Expenditure Analytics & Anomaly Detection System
+# BIET FinAssist
 
-A full-stack, AI-powered financial analytics platform for technical institutions. It combines
-**Retrieval-Augmented Generation** (natural-language financial Q&A), **Isolation Forest anomaly
-detection**, and **time-series forecasting** into one live financial command center.
+College financial analytics project with a FastAPI backend, React web app, and Flutter Android app.
 
-Built as a B.E. Artificial Intelligence & Machine Learning major project. The project includes
-a React web client and a Flutter client for Android and web.
+> You do not need a USB cable to use the installed APK. The phone and computer
+> only need the same Wi-Fi network. The APK uses the Wi-Fi address of the
+> computer to connect to the backend.
 
----
+## Daily use: Run the Flutter APK on your phone
 
-## ✨ Features
+Every time you want to use the app:
 
-| Module                      | What it does                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **Authentication**          | JWT login with role-based access — Admin, Accounts Staff, HOD, Principal                                                |
-| **Dashboard**               | Total budget, expenditure, utilization %, anomalies, department & quarterly trends                                      |
-| **Dataset Upload**          | CSV/Excel ingestion with column validation, cleaning, and live preview                                                  |
-| **Financial Analytics**     | Filter by department / quarter / financial year; budget utilization & comparisons                                       |
-| **RAG Financial Assistant** | Chat interface answering questions like _"Which department overspent in Q2?"_ using FAISS retrieval + Gemini generation |
-| **Anomaly Detection**       | Isolation Forest flags overspending, budget violations, outlier transactions, high-risk departments                     |
-| **Forecasting**             | Predicts next-quarter expenditure, department budget needs, and annual trends                                           |
-| **Reports**                 | Quarterly / Department / Summary reports exportable as PDF or Excel                                                     |
-| **About**                   | Project description, architecture, and tech stack                                                                       |
+### 1. Connect to the same network
 
----
+Connect the computer and phone to the same Wi-Fi network.
 
-## 🧱 Tech Stack
+### 2. Start the backend
 
-- **Web frontend:** React.js, TypeScript, Tailwind CSS, Recharts, React Router, Axios
-- **Mobile/web app:** Flutter, Dart, Dio
-- **Backend:** Python, FastAPI, SQLAlchemy
-- **AI/ML:** LangChain, Google Gemini API, Sentence Transformers, Scikit-Learn, Pandas, NumPy
-- **RAG Pipeline:** LangChain + FAISS + Recursive Text Chunking + Embedding Generation
-- **Data Processing:** Pandas, OpenPyXL, CSV/Excel Processing
-- **Visualization:** Recharts (frontend), Plotly/Matplotlib-ready (backend)
-- **Database:** SQLite by default; swap to PostgreSQL by changing one env variable
-
----
-
-## 🏗️ Architecture
-
-```
-   User ──▶ Flutter App (Android / Web) or React Web Frontend
-              │  Axios / REST (JWT auth)
-              ▼
-        FastAPI Backend ──▶ SQLite / PostgreSQL
-              │
-              ├──▶ Pandas Processing Layer
-              │        ├──▶ ML Models
-              │        │      • Isolation Forest (anomaly detection)
-              │        │      • Linear Regression / Weighted MA (forecasting)
-              │        └──▶ RAG Pipeline
-              │                 • Recursive Text Chunking
-              │                 • Sentence-Transformer Embeddings
-              │                 • FAISS Vector Store
-              │                 • Google Gemini (generation)
-              └──▶ Report Generator (ReportLab PDF / OpenPyXL Excel)
-```
-
----
-
-## 📁 Project Structure
-
-```
-college-financial-rag/
-├── backend/
-│   ├── app/
-│   │   ├── main.py               # FastAPI app entry point
-│   │   ├── config.py             # Settings (DB URL, secrets, RAG params)
-│   │   ├── database.py           # SQLAlchemy engine/session
-│   │   ├── models.py             # ORM models (users, records, anomalies, forecasts...)
-│   │   ├── schemas.py            # Pydantic request/response schemas
-│   │   ├── auth.py               # JWT + RBAC
-│   │   ├── routers/
-│   │   │   ├── auth.py
-│   │   │   ├── dashboard.py
-│   │   │   ├── upload.py
-│   │   │   ├── analytics.py
-│   │   │   ├── anomaly.py
-│   │   │   ├── forecast.py
-│   │   │   ├── rag.py
-│   │   │   └── reports.py
-│   │   ├── services/
-│   │   │   ├── data_processing.py    # CSV/Excel ingestion, validation, cleaning
-│   │   │   ├── anomaly_detection.py  # Isolation Forest pipeline
-│   │   │   ├── forecasting.py        # Time-series forecasting
-│   │   │   ├── rag_pipeline.py       # FAISS + Gemini RAG pipeline
-│   │   │   └── report_generator.py   # PDF / Excel report generation
-│   │   ├── data/                 # SQLite DB + sample dataset (generated)
-│   │   ├── uploads/               # Uploaded raw files
-│   │   └── vectorstore/           # Persisted FAISS index
-│   ├── seed_data.py               # Creates demo users + synthetic sample dataset
-│   ├── requirements.txt
-│   └── .env.example
-├── frontend/
-    ├── src/
-    │   ├── api/                   # Axios client + endpoint functions
-    │   ├── components/            # Sidebar, Topbar, Charts, DataTable, UI primitives
-    │   ├── context/                # AuthContext (JWT + RBAC)
-    │   ├── pages/                  # Login, Dashboard, Upload, Analytics, RAG Assistant,
-    │   │                            Anomalies, Forecast, Reports, About
-    │   ├── types/                  # Shared TypeScript types
-    │   ├── App.tsx                 # Routing
-    │   └── main.tsx
-    ├── tailwind.config.js
-    ├── vite.config.ts
-    └── package.json
-└── flutter_app/
-    ├── lib/                   # Flutter login, dashboard, analytics, reports and assistant
-    └── pubspec.yaml
-```
-
----
-
-## 📱 Flutter app (Android and web)
-
-The Flutter client supports Android phones, Android emulators, and web. Install
-the current stable Flutter SDK (which includes Dart) and Android Studio with the
-Android SDK. For a physical phone, enable Developer options and USB debugging;
-for web, install Google Chrome. Check the setup and accept Android SDK licenses:
+Open PowerShell at the project root:
 
 ```powershell
-flutter doctor
-flutter doctor --android-licenses
-Set-Location flutter_app
-flutter pub get
+cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag"
+cd backend
+.\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Start the FastAPI backend in a separate terminal using the steps in
-[Getting Started](#-getting-started). Keep it running while using the app.
+Keep this terminal open while using the app.
 
-### Run the app
+### 3. Find the computer IP address
 
-From `flutter_app`, list available devices and run on an Android emulator or
-USB-connected phone:
+Open another PowerShell terminal:
 
 ```powershell
-flutter devices
-flutter run -d <device-id> -t lib/main.dart
+ipconfig
 ```
 
-For Flutter web, run:
+Under the active Wi-Fi adapter, copy the **IPv4 Address**, for example:
 
-```powershell
-flutter run -d chrome -t lib/main.dart --web-port 8080
+```text
+192.168.1.7
 ```
 
-The app's default backend URL is `http://10.0.2.2:8000` on Android and
-`http://127.0.0.1:8000` on web. On the sign-in screen, choose **Configure
-server** to change it. The app adds `/api` automatically, so enter the server
-root URL, such as `http://192.168.1.10:8000`.
+### 4. Test the backend from the phone
 
-### Build and install an Android APK
+Open Chrome on the phone and enter:
 
-Build a debug APK from `flutter_app`:
-
-```powershell
-flutter pub get
-flutter build apk --debug
+```text
+http://192.168.1.7:8000/docs
 ```
 
-The APK is at `build\app\outputs\flutter-apk\app-debug.apk`. Install it directly
-to a USB-connected device with Android platform tools:
+Replace `192.168.1.7` with the IPv4 address shown by `ipconfig`.
 
-```powershell
-adb install -r build\app\outputs\flutter-apk\app-debug.apk
-```
+The FastAPI documentation page must open on the phone.
 
-Alternatively, transfer the APK to the phone, open it, and approve installation
-from that source when Android prompts. This is a development build, not a Play
-Store release.
+### 5. Open the app and set the server
 
-### Connect a physical phone to the local backend
+1. Open **BIET FinAssist** on the phone.
+2. Tap **Configure server**.
+3. Enter:
 
-The Android emulator can use `10.0.2.2` to reach the development computer. A
-physical phone needs the computer's private network address:
-
-1. Connect the phone and computer to the same trusted Wi-Fi network. In the
-   `backend` directory, start the API so it accepts connections from the LAN:
-
-   ```powershell
-   .\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```text
+   http://192.168.1.7:8000
    ```
 
-2. Run `ipconfig` on the computer and note its private IPv4 address. If Windows
-   Firewall blocks the connection, allow inbound TCP port 8000 on the **Private**
-   network only.
+4. Save it.
+5. Sign in.
 
-3. In the app, choose **Configure server** and enter
-   `http://<PC-private-IPv4>:8000` (replace the placeholder with the address
-   from `ipconfig`). The backend computer must remain on and reachable while the
-   app is using it.
+Do not enter `localhost`, `127.0.0.1`, or `/api`.
 
-### Sign in and use the app
+- `localhost` means the phone, not the computer.
+- The app automatically adds `/api`.
+- Update the server IP whenever the Wi-Fi or computer IP changes.
 
-- Sign in with an account already provisioned by the backend, or use the
-  **Create accounts-staff account** option on the sign-in screen. Signup asks
-  for a name, email, password (at least eight characters), and optionally a
-  department. Public signup creates an accounts-staff account; privileged roles
-  must be provisioned through the trusted backend setup process.
-- Use the app navigation to open the dashboard, analytics, anomaly detection,
-  forecasts, financial assistant, and reports. Upload supported CSV/Excel
-  financial data or audit PDFs, then view results and export available PDF/Excel
-  reports.
-- Keep the backend running during use. For a deployed app, configure a deployed
-  HTTPS API and create a signed release build; do not distribute the debug APK
-  as a production app.
+The Flutter app includes dataset and audit-PDF uploads in **Reports**, filtered
+financial report exports, and dataset/annual-budget selectors on the dashboard.
+Open **Forecast** for annual budget planning: administrators can generate and
+revise allocations, set department priorities, and approve budgets; HODs can
+review their department allocation and submit a requirement for review.
 
-Flutter web development uses port 8080, which is included in the backend's local
-CORS allowlist.
+### If the phone says "Cannot reach the server"
+
+This usually means the Windows firewall is blocking port 8000 or the app is
+still using an old server address.
+
+1. Confirm this works on the computer:
+
+   ```powershell
+   curl.exe http://192.168.1.7:8000/api/health
+   ```
+
+   It should return `{"status":"healthy"}`.
+
+2. Open **PowerShell as Administrator** and run:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "BIET FinAssist Port 8000" `
+     -Direction Inbound -Action Allow -Protocol TCP `
+     -LocalPort 8000 -Profile Private
+   ```
+
+   ---
+
+   ## Annual budget allocation
+
+   After updating an existing installation, apply the additive database migration
+   from the project root:
+
+   ```powershell
+   cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\backend"
+   .\venv\Scripts\python.exe -m alembic upgrade head
+   ```
+
+   In the React web app, sign in as an administrator and open **Forecasting**.
+   Create a budget for a financial year, optionally set department priority
+   weights, then generate recommendations. Review the historical evidence and
+   forecasts, edit allocations with a reason, add departments if needed, and
+   approve the budget. Approved allocation and total-budget changes are retained
+   in the revision history. HODs can submit requirements for their assigned
+   department; other non-admin roles have read-only budget access.
+
+   Recommendations use existing transaction history and the forecasting service.
+   They blend forecast (50%), latest historical expenditure (30%), historical
+   annual average (20%), optionally blend the previous approved budget (15%) and
+   submitted requirements (25%), and adjust for trend, recurring spending,
+   utilisation, and management priority. If there is not enough evidence, the
+   amount remains unallocated and the UI reports the data gap rather than
+   inventing a share.
+
+   Run the focused backend tests with:
+
+   ```powershell
+   cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\backend"
+   .\venv\Scripts\python.exe -m unittest tests.test_budget_allocation tests.test_budget_api tests.test_chat_query_engine
+   ```
+
+   Set the Windows Wi-Fi network profile to **Private**, not Public.
+
+3. On the phone, open Chrome and test:
+
+   ```text
+   http://192.168.1.7:8000/docs
+   ```
+
+   This must open before the app can connect.
+
+4. In the app, tap **Configure server** and enter exactly:
+
+   ```text
+   http://192.168.1.7:8000
+   ```
+
+   Do not enter `localhost`, `127.0.0.1`, `10.0.2.2`, or `/api`.
+
+## Demo login
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@college.edu` | `Admin@123` |
+| Accounts staff | `accounts@college.edu` | `Accounts@123` |
+| HOD | `hod.aiml@college.edu` | `Hod@123` |
+| Principal | `principal@college.edu` | `Principal@123` |
 
 ---
 
-## 🚀 Getting Started
+## First-time setup
 
-### 1. Backend
+Run these steps only once when setting up the project.
 
-#### Windows (PowerShell)
+### 1. Start the backend setup
 
 ```powershell
-cd backend
+cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\backend"
+
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-alembic upgrade head
+python -m alembic upgrade head
 python seed_data.py
-python -m uvicorn app.main:app --reload --port 8000
 ```
 
-If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`
-in that terminal and activate the environment again. Alternatively, skip activation and run
-`.\venv\Scripts\python.exe -m pip install -r requirements.txt`, then use that Python executable
-for Alembic, `seed_data.py`, and Uvicorn.
+If PowerShell blocks activation:
 
-The example `.env` uses a local SQLite database, so no PostgreSQL server or database credentials
-are needed for a local demo. If you already copied an older `.env.example`, update its
-`DATABASE_URL` to `sqlite:///./app/data/college_finance.db`. For PostgreSQL, replace the example
-URL with your real database URL and make sure that server is running and accepting connections.
-
-#### macOS / Linux
-
-```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-cp .env.example .env
-alembic upgrade head
-python seed_data.py
-python -m uvicorn app.main:app --reload --port 8000
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\venv\Scripts\Activate.ps1
 ```
 
-API docs: **http://localhost:8000/docs**
+Activation is optional. You can use the commands below directly:
 
-Generate a signing key before deployment with `python -c "import secrets; print(secrets.token_urlsafe(32))"`
-and set it as `SECRET_KEY` in your private `.env`. Public signup only creates accounts-staff
-accounts; provision administrator and other privileged accounts through the trusted seed/setup flow.
-
-> **Note on the RAG assistant:** If `GOOGLE_API_KEY` is left blank, the assistant still works —
-> it falls back to an extractive answer built directly from the retrieved FAISS context, so the
-> whole pipeline (upload → chunk → embed → retrieve → answer) is demoable offline. It declines
-> questions unrelated to uploaded college financial data and audit reports. Add a Gemini key in
-> `.env` to unlock fully generative natural-language answers.
-
-### 2. Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m alembic upgrade head
+.\venv\Scripts\python.exe seed_data.py
 ```
 
-App: **http://localhost:5173** (proxies `/api` to the backend on port 8000)
+### 2. Install Flutter dependencies
 
-### 3. Sign in
+If `flutter` is not recognized, add it temporarily:
 
-Use an account provisioned by the backend setup process, or create an
-accounts-staff account from the Flutter app's sign-in screen. Public signup
-does not grant administrator or other privileged roles.
+```powershell
+$env:Path = "C:\src\flutter\bin;$env:Path"
+```
+
+Then:
+
+```powershell
+cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\flutter_app"
+flutter pub get
+flutter analyze
+flutter doctor
+```
+
+### 3. Build and install the APK
+
+```powershell
+cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\flutter_app"
+flutter build apk --debug
+```
+
+The APK will be created at:
+
+```text
+flutter_app\build\app\outputs\flutter-apk\app-debug.apk
+```
+
+Copy this APK to the phone and install it.
+
+If installing through a USB-connected phone:
+
+```powershell
+adb install -r build\app\outputs\flutter-apk\app-debug.apk
+```
 
 ---
 
-## 🗄️ Dataset Schema
+## Optional: Deploy source changes with `flutter run`
 
-Upload a CSV or Excel file with these columns (header names are flexible — common aliases like
-"FY", "Dept", "Qtr" are auto-normalized):
+This is for running the Flutter source directly on the phone. It requires
+wireless ADB debugging, and it is not required to use the installed APK.
 
-| Column                 | Type                                                     |
-| ---------------------- | -------------------------------------------------------- |
-| Financial Year         | text, e.g. `2025-2026`                                   |
-| Quarter                | `Q1` \| `Q2` \| `Q3` \| `Q4`                             |
-| Department             | one of the 12 supported departments                      |
-| Budget Allocated       | number                                                   |
-| Actual Expenditure     | number                                                   |
-| Remaining Budget       | number (auto-computed if omitted)                        |
-| Major Expense Head     | text                                                     |
-| Number of Transactions | integer                                                  |
-| Vendor                 | text                                                     |
-| Approval Status        | `Approved` \| `Pending` \| `Rejected`                    |
-| Anomalies Detected     | boolean (also computed by the ML pipeline)               |
-| Forecast Next Quarter  | number (optional; the forecasting module generates this) |
+1. On the Android phone, enable **Developer options → Wireless debugging**.
+2. Open **Pair device with pairing code** and note both values:
 
-**Supported departments:** AIML, CSE, ISE, ECE, EEE, Mechanical, Civil, MBA, Library,
-Administration, Placement Cell, Hostel.
+   ```text
+   Pairing IP and port: 192.168.1.25:37291
+   Pairing code:        123456
+   ```
 
----
+3. On the computer, pair once:
 
-## 🔄 Switching to PostgreSQL
+   ```powershell
+   $adb = "E:\tools\android-sdk\platform-tools\adb.exe"
+   & $adb pair 192.168.1.25:37291
+   ```
 
-The app is written entirely against standard SQLAlchemy — no SQLite-specific code. To move to
-PostgreSQL in production, install `psycopg2-binary` and change one line in `.env`:
+   Enter the six-digit pairing code when prompted.
 
+4. On the phone, note the **IP address and port** shown in the Wireless
+   debugging screen. It is different from the pairing port.
+5. Connect and verify:
+
+   ```powershell
+   & $adb connect 192.168.1.25:5555
+   & $adb devices
+   ```
+
+6. Run the app:
+
+   ```powershell
+   $env:Path = "C:\src\flutter\bin;$env:Path"
+   cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\flutter_app"
+   flutter devices
+   flutter run -d 192.168.1.25:5555
+   ```
+
+If the connection port, pairing code, or phone IP is not shown, enable
+Wireless debugging again and provide the values shown on the phone.
+
+## Run Flutter in Chrome
+
+Start the backend, then run:
+
+```powershell
+$env:Path = "C:\src\flutter\bin;$env:Path"
+cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\flutter_app"
+flutter run -d chrome --web-port 8080
 ```
-DATABASE_URL=postgresql+psycopg2://user:password@host:5432/college_finance
+
+Use this server URL in Chrome:
+
+```text
+http://127.0.0.1:8000
 ```
 
-No other code changes are required.
+---
+
+## Windows Firewall
+
+Run this if the phone cannot open the `/docs` page:
+
+```powershell
+New-NetFirewallRule -DisplayName "BIET FinAssist Port 8000" `
+  -Direction Inbound -Action Allow -Protocol TCP `
+  -LocalPort 8000 -Profile Private
+```
 
 ---
 
-## 🧪 What's been tested
+## Cloud deployment: Vercel + Railway + Neon
 
-The backend has been exercised end-to-end (not just written): dataset ingestion → cleaning →
-Isolation Forest anomaly detection → linear-regression forecasting → PDF/Excel report generation,
-plus the full FastAPI app (auth, RBAC enforcement, all 8 routers) via `TestClient`. The frontend
-has been installed, type-checked with `tsc`, and built with `vite build` with zero errors.
+Use Vercel for the React web app, Railway for the FastAPI service, and Neon
+for PostgreSQL. The Flutter app can use the Railway API URL directly, so it
+does not need to be on the same Wi-Fi network as your computer.
 
----
+### 1. Create the Neon database
+
+1. Create a Neon project and database.
+2. Copy the pooled PostgreSQL connection string from **Connect**. Keep it
+   private; it contains the database password.
+
+### 2. Deploy the backend to Railway
+
+1. Create a Railway project from this GitHub repository and set the service's
+   **Root Directory** to `/backend`.
+2. Set the **Pre-deploy Command** to:
+
+   ```text
+   alembic upgrade head
+   ```
+
+3. Set the **Start Command** to:
+
+   ```text
+   uvicorn app.main:app --host 0.0.0.0 --port $PORT
+   ```
+
+4. Create and attach a Railway volume mounted at `/data`.
+5. Add these Railway variables:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | Neon connection string |
+   | `SECRET_KEY` | A newly generated, private random value |
+   | `STORAGE_DIR` | `/data` |
+   | `ENV` | `production` |
+   | `RAILPACK_PYTHON_VERSION` | `3.11` |
+
+   `GOOGLE_API_KEY` is optional; without it, the assistant uses its non-Gemini
+   response modes. Do not run `seed_data.py` in production; it creates
+   accounts with public demo passwords.
+
+6. Generate a Railway public domain and verify
+   `https://<your-backend-domain>/api/health` returns
+   `{"status":"healthy"}`.
+
+### 3. Deploy the web app to Vercel
+
+1. Import the same repository into Vercel.
+2. Set **Root Directory** to `frontend`; use the Vite preset, build command
+   `npm run build`, and output directory `dist`.
+3. Add this Vercel environment variable, replacing the host with your Railway
+   domain:
+
+   ```text
+   VITE_API_BASE_URL=https://<your-backend-domain>/api
+   ```
+
+4. Deploy the project. Vercel needs this variable at build time; redeploy after
+   changing it.
+
+### 4. Allow the Vercel site and create an administrator
+
+1. Copy your Vercel production URL and set Railway's `ALLOWED_ORIGINS` to a
+   JSON array containing that exact origin, for example:
+
+   ```text
+   ["https://<your-vercel-project>.vercel.app"]
+   ```
+
+   Add any custom domain or Vercel preview origins that should access the API,
+   then redeploy the backend.
+2. Open a Railway shell for the backend service and run:
+
+   ```text
+   python create_admin.py
+   ```
+
+   The script prompts for the initial administrator credentials without
+   printing the password. Use a unique password of at least 12 characters.
+3. In the Flutter app, tap **Configure server** and enter the Railway domain
+   without `/api`; the app adds that path automatically.
+
+Never commit database URLs, API keys, or production secrets to this repository.

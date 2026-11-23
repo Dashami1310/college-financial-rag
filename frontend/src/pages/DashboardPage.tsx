@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react'
 import AppLayout from '../components/AppLayout'
 import { SectionHeader, StatCard, Loading, EmptyState, formatINR } from '../components/UI'
 import { DeptBarChart, TrendLineChart, ExpenseHeadPie } from '../components/Charts'
-import { dashboardApi } from '../api/endpoints'
+import { ANNUAL_BUDGET_UPDATED_EVENT, budgetApi, dashboardApi } from '../api/endpoints'
 import { api } from '../api/client'
-import type { DashboardSummary } from '../types'
+import type { AnnualBudget, AnnualBudgetSummary, DashboardSummary } from '../types'
 import { useNavigate } from 'react-router-dom'
 
 interface ReportItem {
@@ -14,6 +14,9 @@ interface ReportItem {
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardSummary | null>(null)
+  const [annualBudgets, setAnnualBudgets] = useState<AnnualBudgetSummary[]>([])
+  const [selectedAnnualBudgetId, setSelectedAnnualBudgetId] = useState('')
+  const [annualBudget, setAnnualBudget] = useState<AnnualBudget | null>(null)
   const [loading, setLoading] = useState(true)
 
   const [reports, setReports] = useState<ReportItem[]>([])
@@ -28,6 +31,37 @@ export default function DashboardPage() {
   useEffect(() => {
     loadDashboard()
   }, [selectedReport])
+
+  useEffect(() => {
+    let active = true
+    const loadAnnualBudgets = async () => {
+      try {
+        const { data: summaries } = await budgetApi.list()
+        if (!active) return
+        setAnnualBudgets(summaries)
+        if (!selectedAnnualBudgetId) {
+          setAnnualBudget(null)
+          return
+        }
+        const selected = summaries.find((item) => item.id === Number(selectedAnnualBudgetId))
+        if (!selected) {
+          setAnnualBudget(null)
+          return
+        }
+        const { data: budget } = await budgetApi.get(selected.id)
+        if (active) setAnnualBudget(budget)
+      } catch (err) {
+        console.error('Dashboard annual budget error:', err)
+      }
+    }
+    const refreshAnnualBudgets = () => { void loadAnnualBudgets() }
+    void loadAnnualBudgets()
+    window.addEventListener(ANNUAL_BUDGET_UPDATED_EVENT, refreshAnnualBudgets)
+    return () => {
+      active = false
+      window.removeEventListener(ANNUAL_BUDGET_UPDATED_EVENT, refreshAnnualBudgets)
+    }
+  }, [selectedAnnualBudgetId])
 
   const loadReports = async () => {
     try {
@@ -71,24 +105,38 @@ export default function DashboardPage() {
       />
 
       <div className="panel mb-4">
-        <div className="p-4">
-          <label className="mb-2 block text-sm text-parchment/70">
+        <div className="grid gap-4 p-4 md:grid-cols-2">
+          <label className="block text-sm text-parchment/70">
             Select Dataset
+            <select
+              value={selectedReport}
+              onChange={(e) => setSelectedReport(e.target.value)}
+              className="mt-2 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-parchment"
+            >
+              <option value="">All Uploaded Datasets</option>
+              {reports.map((report) => (
+                <option key={report.id} value={report.id}>
+                  {report.report_name}
+                </option>
+              ))}
+            </select>
           </label>
 
-          <select
-            value={selectedReport}
-            onChange={(e) => setSelectedReport(e.target.value)}
-            className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-parchment"
-          >
-            <option value="">All Uploaded Datasets</option>
-
-            {reports.map((report) => (
-              <option key={report.id} value={report.id}>
-                {report.report_name}
-              </option>
-            ))}
-          </select>
+          <label className="block text-sm text-parchment/70">
+            Select Annual Budget
+            <select
+              value={selectedAnnualBudgetId}
+              onChange={(e) => setSelectedAnnualBudgetId(e.target.value)}
+              className="mt-2 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-parchment"
+            >
+              <option value="">Choose a financial year to view allocations</option>
+              {annualBudgets.map((budget) => (
+                <option key={budget.id} value={budget.id}>
+                  FY {budget.financial_year} · {budget.status}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </div>
 
@@ -197,6 +245,40 @@ export default function DashboardPage() {
             </div>
           </div>
         </>
+      )}
+
+      {selectedAnnualBudgetId && annualBudget && (
+        <div className="mt-6 panel">
+          <div className="panel-header">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-parchment">
+                Annual Budget Allocations · FY {annualBudget.financial_year}
+              </h3>
+              <p className="mt-1 text-xs text-parchment/45">
+                Saved departmental allocations
+                {annualBudget.total_budget !== null
+                  ? ` · Institutional total ${formatINR(annualBudget.total_budget, true)}`
+                  : ''}
+              </p>
+            </div>
+            <span className="badge">{annualBudget.status}</span>
+          </div>
+          <div className="p-4">
+            {annualBudget.allocations.length > 0 ? (
+              <DeptBarChart
+                data={annualBudget.allocations.map((allocation) => ({
+                  department: allocation.department,
+                  budget: allocation.approved_budget ?? allocation.ai_recommended_budget,
+                  expenditure: allocation.actual_expenditure,
+                }))}
+              />
+            ) : (
+              <p className="py-10 text-center text-sm text-parchment/40">
+                No saved department allocations for this financial year yet.
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </AppLayout>
   )

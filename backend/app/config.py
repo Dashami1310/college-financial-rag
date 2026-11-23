@@ -15,10 +15,11 @@ from pydantic import Field
 from pydantic_settings import BaseSettings
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-UPLOAD_DIR = BASE_DIR / "uploads"          # legacy CSV/Excel dataset uploads
-REPORTS_DIR = BASE_DIR / "reports_storage"  # audit PDF report storage (per-user)
-VECTORSTORE_DIR = BASE_DIR / "vectorstore"
+STORAGE_ROOT = Path(os.getenv("STORAGE_DIR", str(BASE_DIR)))
+DATA_DIR = STORAGE_ROOT / "data"
+UPLOAD_DIR = STORAGE_ROOT / "uploads"          # legacy CSV/Excel dataset uploads
+REPORTS_DIR = STORAGE_ROOT / "reports_storage"  # audit PDF report storage (per-user)
+VECTORSTORE_DIR = STORAGE_ROOT / "vectorstore"
 
 for d in (DATA_DIR, UPLOAD_DIR, REPORTS_DIR, VECTORSTORE_DIR):
     d.mkdir(parents=True, exist_ok=True)

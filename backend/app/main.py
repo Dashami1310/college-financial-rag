@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import init_db
 from app.routers import (
-    auth, dashboard, upload, analytics, anomaly, forecast, rag,
+    auth, budget, dashboard, upload, analytics, anomaly, forecast, rag,
     reports, report_management,
 )
 
@@ -76,6 +76,7 @@ app.include_router(upload.router)
 app.include_router(analytics.router)
 app.include_router(anomaly.router)
 app.include_router(forecast.router)
+app.include_router(budget.router)
 app.include_router(rag.router)
 app.include_router(reports.router)             # report generation/export (PDF/Excel)
 app.include_router(report_management.router)   # report CRUD / ownership (list/get/delete)
