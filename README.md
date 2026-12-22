@@ -6,66 +6,145 @@ College financial analytics project with a FastAPI backend, React web app, and F
 > only need the same Wi-Fi network. The APK uses the Wi-Fi address of the
 > computer to connect to the backend.
 
+## Quick start: run the web frontend, backend, and Flutter app
+
+Open three separate PowerShell terminals. These commands start the React
+frontend, FastAPI backend, and Flutter app in Chrome. Keep each terminal open
+while using its service.
+
+### Terminal 1: backend
+
+Use this host address when connecting from a phone on the same Wi-Fi:
+
+```powershell
+Set-Location "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\backend"
+.\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+### Terminal 2: React frontend
+
+```powershell
+Set-Location "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\frontend"
+npm run dev -- --host 127.0.0.1
+```
+
+Open the React site on the computer at <http://127.0.0.1:5173/>.
+
+To open the React site from the Redmi phone's browser instead, use
+`npm run dev -- --host 0.0.0.0` in Terminal 2 and visit
+`http://<computer-IPv4>:5173/` on the phone. The computer and phone must be on
+the same Wi-Fi; Windows Firewall may need to allow port 5173 on a Private
+network. This is the React website, not the installed Flutter app.
+
+### Terminal 3: Flutter app in Chrome
+
+```powershell
+$env:Path = "C:\src\flutter\bin;$env:Path"
+Set-Location "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\flutter_app"
+flutter run -d chrome --web-port 8080
+```
+
+Flutter opens the app in Chrome. To stop any of these services, focus its
+terminal and press **Ctrl+C**.
+
+### Use the installed app on a Redmi phone
+
+The Flutter app on the phone is separate from the Flutter app running in
+Chrome. Connect the phone and computer to the same Wi-Fi, then follow the
+phone setup below. The backend must be running in Terminal 1 with
+`--host 0.0.0.0`; do not use `127.0.0.1` for phone access.
+To run Flutter source directly on the phone instead of opening the installed
+APK, follow **Optional: Deploy source changes with `flutter run`** below.
+
 ## Daily use: Run the Flutter APK on your phone
 
 Every time you want to use the app:
 
 ### 1. Connect to the same network
 
-Connect the computer and phone to the same Wi-Fi network.
+Connect the Redmi phone and computer to the same Wi-Fi network. Avoid a guest
+Wi-Fi network, which may block devices from connecting to each other. On the
+phone, open **Settings → Wi-Fi** and confirm it is connected to that network.
+On the computer, check the connected network and profile with:
+
+```powershell
+Get-NetConnectionProfile | Select-Object InterfaceAlias,Name,NetworkCategory
+```
 
 ### 2. Start the backend
 
-Open PowerShell at the project root:
+Open a new PowerShell terminal and run this command. Keep it open. The
+`0.0.0.0` host setting is required so the phone can reach the backend:
 
 ```powershell
-cd "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag"
-cd backend
+Set-Location "e:\Major Project\Phase 2\college-financial-rag-updated\college-financial-rag\backend"
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 Keep this terminal open while using the app.
 
-### 3. Find the computer IP address
+### 3. Find the computer's Wi-Fi IP address
 
-Open another PowerShell terminal:
+In another PowerShell terminal, run:
 
 ```powershell
+Get-NetConnectionProfile | Select-Object InterfaceAlias,Name,NetworkCategory
 ipconfig
 ```
 
-Under the active Wi-Fi adapter, copy the **IPv4 Address**, for example:
+Under the active **Wireless LAN adapter Wi-Fi**, copy its **IPv4 Address**.
+Do not use the Default Gateway, an IPv6 address, or an address from a VPN or
+virtual adapter. For example:
 
 ```text
-192.168.1.7
+192.168.1.3
 ```
 
-### 4. Test the backend from the phone
+The computer's address can change when it reconnects to Wi-Fi, so check it
+again whenever the phone stops connecting.
 
-Open Chrome on the phone and enter:
+### 4. Check the connection
+
+In PowerShell, paste this and enter the Wi-Fi IPv4 Address from `ipconfig`
+when prompted:
+
+```powershell
+$computerIp = Read-Host "Enter the computer Wi-Fi IPv4 address"
+curl.exe "http://${computerIp}:8000/api/health"
+```
+
+It should return `{"status":"healthy"}`. Then open Chrome on the Redmi phone
+and visit this URL, replacing the example IP with the same address:
 
 ```text
-http://192.168.1.7:8000/docs
+http://192.168.1.3:8000/api/health
 ```
 
-Replace `192.168.1.7` with the IPv4 address shown by `ipconfig`.
+If that returns `{"status":"healthy"}`, the phone can reach the backend. The
+interactive API page is also available at
+`http://192.168.1.3:8000/docs`.
 
-The FastAPI documentation page must open on the phone.
+If the Wi-Fi network is trusted (for example, your home network), set its
+Windows network profile to **Private** in **Settings → Network & internet →
+Wi-Fi → the connected network → Network profile type**. Do not change a public
+or guest network to Private. If Windows Firewall still blocks the phone, use
+the port 8000 firewall command in the troubleshooting section below.
 
-### 5. Open the app and set the server
+### 5. Enter the server URL in the Flutter app
 
 1. Open **BIET FinAssist** on the phone.
 2. Tap **Configure server**.
 3. Enter:
 
    ```text
-   http://192.168.1.7:8000
+   http://192.168.1.3:8000
    ```
 
 4. Save it.
 5. Sign in.
 
-Do not enter `localhost`, `127.0.0.1`, or `/api`.
+Replace `192.168.1.3` with the computer's current Wi-Fi IPv4 address. Do not
+enter `localhost`, `127.0.0.1`, or `/api`.
 
 - `localhost` means the phone, not the computer.
 - The app automatically adds `/api`.
@@ -85,7 +164,8 @@ still using an old server address.
 1. Confirm this works on the computer:
 
    ```powershell
-   curl.exe http://192.168.1.7:8000/api/health
+   $computerIp = Read-Host "Enter the computer Wi-Fi IPv4 address"
+   curl.exe "http://${computerIp}:8000/api/health"
    ```
 
    It should return `{"status":"healthy"}`.
@@ -138,18 +218,20 @@ still using an old server address.
 3. On the phone, open Chrome and test:
 
    ```text
-   http://192.168.1.7:8000/docs
+   http://192.168.1.3:8000/docs
    ```
 
-   This must open before the app can connect.
+   Replace `192.168.1.3` with the computer's current Wi-Fi IPv4 address. This
+   must open before the app can connect.
 
 4. In the app, tap **Configure server** and enter exactly:
 
    ```text
-   http://192.168.1.7:8000
+   http://192.168.1.3:8000
    ```
 
-   Do not enter `localhost`, `127.0.0.1`, `10.0.2.2`, or `/api`.
+   Replace the example IP with the computer's current Wi-Fi IPv4 address. Do
+   not enter `localhost`, `127.0.0.1`, `10.0.2.2`, or `/api`.
 
 ## Demo login
 
